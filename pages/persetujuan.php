@@ -35,7 +35,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 // Trigger database akan mengubah status_produksi menjadi Disetujui.
                 $upd = $pdo->prepare("
                     UPDATE perintah_produksi
-                    SET status_persetujuan = 'Disetujui',
+                    SET status_produksi = 'Disetujui',
+                        status_persetujuan = 'Disetujui',
                         id_user_penyetuju = :uid,
                         tgl_persetujuan = NOW(),
                         catatan_persetujuan = NULL
