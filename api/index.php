@@ -1,4 +1,8 @@
 <?php
+$path = basename(parse_url($_SERVER["REQUEST_URI"] ?? "/", PHP_URL_PATH));
+if ($path === "login.php") { require __DIR__ . "/login.php"; exit; }
+if ($path === "logout.php") { require __DIR__ . "/logout.php"; exit; }
+
 /**
  * Front controller SIA MBR.
  * Setiap menu di sidebar dimuat dari pages/<nama-menu>.php.
