@@ -31,13 +31,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             throw new RuntimeException('Qty barang jadi yang diterima harus lebih dari 0.');
         }
 
-        $stmtOrd = $pdo->prepare("SELECT id_barang FROM perintah_produksi WHERE no_perintah = :no");
+        $stmtOrd = $pdo->prepare("SELECT id_barang, status_produksi FROM perintah_produksi WHERE no_perintah = :no");
         $stmtOrd->execute([':no' => $noPerintah]);
-        $idBarang = $stmtOrd->fetchColumn();
-        if (!$idBarang) {
+        $order = $stmtOrd->fetch();
+        if (!$order) {
             throw new RuntimeException('Data perintah produksi tidak ditemukan.');
         }
+        if (!in_array($order['status_produksi'], ['Berjalan', 'Pemeriksaan Mutu', 'Disetujui'], true)) {
+            throw new RuntimeException('Status perintah produksi belum memenuhi syarat penerimaan barang jadi.');
+        }
 
+        $idBarang = $order['id_barang'];
         $pdo->prepare("
             INSERT INTO penerimaan_barang_jadi (no_pbj, tanggal_terima, no_perintah, id_barang, qty_diterima, status_persetujuan)
             VALUES (:pbj, CURDATE(), :prd, :brg, :qty, 'Menunggu')
@@ -52,7 +56,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } catch (Throwable $e) {
         flash($e->getMessage(), 'error');
     }
-    header('Location: index.php?page=penerimaan-barang');
+    header('Location: index.php?page=penerimaan-barang-jadi');
     exit;
 }
 
@@ -111,27 +115,12 @@ $receipts = $pdo->query("
 </section>
 
 <section class="panel table-panel">
-    <div class="panel-heading">
-        <div>
-            <h2>Daftar Dokumen Penerimaan Barang Jadi</h2>
-        </div>
-    </div>
+    <div class="panel-heading"><div><h2>Daftar Dokumen Penerimaan Barang Jadi</h2></div></div>
     <div class="table-wrap">
         <table class="master-table">
-            <thead>
-                <tr>
-                    <th>No. PBJ</th>
-                    <th>Tanggal</th>
-                    <th>No. Perintah</th>
-                    <th>Produk Jadi</th>
-                    <th>Qty Diterima</th>
-                    <th>Status Persetujuan</th>
-                </tr>
-            </thead>
+            <thead><tr><th>No. PBJ</th><th>Tanggal</th><th>No. Perintah</th><th>Produk Jadi</th><th>Qty Diterima</th><th>Status Persetujuan</th></tr></thead>
             <tbody>
-                <?php if (!$receipts): ?>
-                    <tr><td colspan="6" class="empty-cell">Belum ada dokumen penerimaan barang jadi.</td></tr>
-                <?php endif; ?>
+                <?php if (!$receipts): ?><tr><td colspan="6" class="empty-cell">Belum ada dokumen penerimaan barang jadi.</td></tr><?php endif; ?>
                 <?php foreach ($receipts as $r): ?>
                     <tr>
                         <td class="table-strong"><?= h($r['no_pbj']) ?></td>
@@ -139,11 +128,7 @@ $receipts = $pdo->query("
                         <td><?= h($r['no_perintah']) ?></td>
                         <td class="table-strong"><?= h($r['nama_produk']) ?></td>
                         <td class="stock-ok">+ <?= number_format((int) $r['qty_diterima'], 0, ',', '.') ?> <?= h($r['satuan']) ?></td>
-                        <td>
-                            <span class="status-pill <?= $r['status_persetujuan'] === 'Disetujui' ? 'status-green' : ($r['status_persetujuan'] === 'Ditolak' ? 'status-amber' : 'status-blue') ?>">
-                                <?= h($r['status_persetujuan']) ?>
-                            </span>
-                        </td>
+                        <td><span class="status-pill <?= $r['status_persetujuan'] === 'Disetujui' ? 'status-green' : ($r['status_persetujuan'] === 'Ditolak' ? 'status-amber' : 'status-blue') ?>"><?= h($r['status_persetujuan']) ?></span></td>
                     </tr>
                 <?php endforeach; ?>
             </tbody>
