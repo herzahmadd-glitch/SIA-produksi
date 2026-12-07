@@ -23,8 +23,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($noPerintah === '' || $jumlah <= 0) {
                 throw new RuntimeException('Pilih perintah produksi dan masukkan biaya lebih dari nol.');
             }
-            if (!in_array($jenisBiaya, ['TKL', 'BOP'], true)) {
-                throw new RuntimeException('Jenis biaya tidak valid.');
+            $cekPerintah = $pdo->prepare("SELECT status_produksi FROM perintah_produksi WHERE no_perintah = :prd");
+            $cekPerintah->execute([':prd' => $noPerintah]);
+            if ($cekPerintah->fetchColumn() !== 'Disetujui') {
+                throw new RuntimeException('Biaya hanya dapat dicatat untuk perintah produksi yang telah disetujui Manajer.');
             }
 
             $stmt = $pdo->prepare("
