@@ -65,8 +65,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmtQty->execute([':prd' => $noPerintah]);
             $qty = (int) $stmtQty->fetchColumn();
 
-            if ($qty <= 0) {
-                throw new RuntimeException('Belum ada penerimaan barang jadi yang disetujui.');
+            $stmtPendingPbj = $pdo->prepare("SELECT COUNT(*) FROM penerimaan_barang_jadi WHERE no_perintah = :prd AND status_persetujuan = 'Menunggu'");
+            $stmtPendingPbj->execute([':prd' => $noPerintah]);
+            if ((int) $stmtPendingPbj->fetchColumn() > 0) {
+                throw new RuntimeException('Masih ada dokumen PBJ yang menunggu persetujuan Manajer.');
+            }
+
+            $stmtQcQty = $pdo->prepare("
+                SELECT qty_lolos FROM pemeriksaan_mutu
+                WHERE no_perintah = :prd
+                ORDER BY id_pemeriksaan DESC LIMIT 1
+            ");
+            $stmtQcQty->execute([':prd' => $noPerintah]);
+            $qtyLolosQc = (int) $stmtQcQty->fetchColumn();
+
+            if ($qty <= 0 || $qtyLolosQc <= 0) {
+                throw new RuntimeException('Belum ada penerimaan barang jadi dan hasil QC yang disetujui.');
+            }
+            if ($qty !== $qtyLolosQc) {
+                throw new RuntimeException("HPP belum dapat dihitung. Total PBJ disetujui ({$qty}) harus sama dengan jumlah lolos QC ({$qtyLolosQc}).");
             }
 
             $stmtBiaya = $pdo->prepare("
