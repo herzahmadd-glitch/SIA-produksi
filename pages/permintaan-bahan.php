@@ -88,6 +88,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 throw new RuntimeException('Permintaan bahan ini sudah diproses. Stok tidak diubah kembali.');
             }
 
+            $stmtOrder = $pdo->prepare("SELECT status_produksi FROM perintah_produksi WHERE no_perintah = :prd FOR UPDATE");
+            $stmtOrder->execute([':prd' => $pbHeader['no_perintah']]);
+            $statusOrder = $stmtOrder->fetchColumn();
+            if (!in_array($statusOrder, ['Direncanakan', 'Produksi Ulang'], true)) {
+                throw new RuntimeException('Perintah produksi tidak lagi berada pada tahap yang dapat menerima pengeluaran bahan.');
+            }
+
             $stmtDet = $pdo->prepare("
                 SELECT d.id_bahan, d.qty_diminta, b.*
                 FROM detail_permintaan_bahan d
@@ -154,11 +161,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             // Pengeluaran bahan adalah pemicu produksi mulai berjalan.
-            $pdo->prepare("
+            $updOrder = $pdo->prepare("
                 UPDATE perintah_produksi
                 SET status_produksi = 'Berjalan'
                 WHERE no_perintah = :prd AND status_produksi IN ('Direncanakan', 'Produksi Ulang')
-            ")->execute([':prd' => $pbHeader['no_perintah']]);
+            ");
+            $updOrder->execute([':prd' => $pbHeader['no_perintah']]);
+            if ($updOrder->rowCount() !== 1) {
+                throw new RuntimeException('Status perintah produksi gagal diperbarui. Transaksi dibatalkan.');
+            }
 
             $pdo->commit();
 
