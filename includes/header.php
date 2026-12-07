@@ -1,42 +1,53 @@
 <?php
-// Ambil daftar notifikasi langsung dari database untuk ikon lonceng
+// Ambil daftar notifikasi dengan cache session 60 detik agar pindah halaman instan
 $headerNotifs = [];
-try {
-    $pdoHeader = getPDO();
+if (
+    isset($_SESSION['header_notifs'], $_SESSION['header_notifs_time']) &&
+    (time() - $_SESSION['header_notifs_time'] < 60) &&
+    ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET'
+) {
+    $headerNotifs = $_SESSION['header_notifs'];
+} else {
+    try {
+        $pdoHeader = getPDO();
 
-    // 1. Permintaan bahan yang menunggu diproses gudang
-    $pbRows = $pdoHeader->query("SELECT no_pb, no_perintah, tanggal FROM permintaan_bahan WHERE status_pb = 'Diajukan' ORDER BY tanggal DESC LIMIT 3")->fetchAll();
-    foreach ($pbRows as $r) {
-        $headerNotifs[] = [
-            'tone'  => 'amber',
-            'title' => 'Permintaan bahan menunggu diproses',
-            'desc'  => $r['no_pb'] . ' · Perintah ' . $r['no_perintah'],
-            'link'  => '?page=permintaan-bahan'
-        ];
-    }
+        // 1. Permintaan bahan yang menunggu diproses gudang
+        $pbRows = $pdoHeader->query("SELECT no_pb, no_perintah, tanggal FROM permintaan_bahan WHERE status_pb = 'Diajukan' ORDER BY tanggal DESC LIMIT 3")->fetchAll();
+        foreach ($pbRows as $r) {
+            $headerNotifs[] = [
+                'tone'  => 'amber',
+                'title' => 'Permintaan bahan menunggu diproses',
+                'desc'  => $r['no_pb'] . ' · Perintah ' . $r['no_perintah'],
+                'link'  => '?page=permintaan-bahan'
+            ];
+        }
 
-    // 2. Bahan baku di bawah stok minimum
-    $stokRows = $pdoHeader->query("SELECT nama_bahan, stok_saat_ini, stok_minimum, satuan FROM v_stok_menipis ORDER BY kekurangan DESC LIMIT 3")->fetchAll();
-    foreach ($stokRows as $s) {
-        $headerNotifs[] = [
-            'tone'  => 'red',
-            'title' => 'Stok bahan baku menipis',
-            'desc'  => $s['nama_bahan'] . ': sisa ' . formatQuantity($s['stok_saat_ini']) . ' ' . $s['satuan'] . ' (min ' . formatQuantity($s['stok_minimum']) . ')',
-            'link'  => '?page=master-bahan&tab=bahan-baku'
-        ];
-    }
+        // 2. Bahan baku di bawah stok minimum
+        $stokRows = $pdoHeader->query("SELECT nama_bahan, stok_saat_ini, stok_minimum, satuan FROM v_stok_menipis ORDER BY kekurangan DESC LIMIT 3")->fetchAll();
+        foreach ($stokRows as $s) {
+            $headerNotifs[] = [
+                'tone'  => 'red',
+                'title' => 'Stok bahan baku menipis',
+                'desc'  => $s['nama_bahan'] . ': sisa ' . formatQuantity($s['stok_saat_ini']) . ' ' . $s['satuan'] . ' (min ' . formatQuantity($s['stok_minimum']) . ')',
+                'link'  => '?page=master-bahan&tab=bahan-baku'
+            ];
+        }
 
-    // 3. Perintah produksi dalam tahap pemeriksaan mutu
-    $qcRows = $pdoHeader->query("SELECT no_perintah FROM perintah_produksi WHERE status_produksi = 'Pemeriksaan Mutu' LIMIT 2")->fetchAll();
-    foreach ($qcRows as $q) {
-        $headerNotifs[] = [
-            'tone'  => 'blue',
-            'title' => 'Menunggu pemeriksaan mutu (QC)',
-            'desc'  => 'Perintah produksi ' . $q['no_perintah'],
-            'link'  => '?page=pemeriksaan-mutu'
-        ];
+        // 3. Perintah produksi dalam tahap pemeriksaan mutu
+        $qcRows = $pdoHeader->query("SELECT no_perintah FROM perintah_produksi WHERE status_produksi = 'Pemeriksaan Mutu' LIMIT 2")->fetchAll();
+        foreach ($qcRows as $q) {
+            $headerNotifs[] = [
+                'tone'  => 'blue',
+                'title' => 'Menunggu pemeriksaan mutu (QC)',
+                'desc'  => 'Perintah produksi ' . $q['no_perintah'],
+                'link'  => '?page=pemeriksaan-mutu'
+            ];
+        }
+
+        $_SESSION['header_notifs'] = $headerNotifs;
+        $_SESSION['header_notifs_time'] = time();
+    } catch (Throwable $e) {
     }
-} catch (Throwable $e) {
 }
 $notifTotal = count($headerNotifs);
 ?>
