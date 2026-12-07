@@ -242,7 +242,7 @@ $statusClasses = [
                         <td><span class="status-pill <?= $apClass ?>"><?= h($persetujuan) ?></span></td>
                         <td>
                             <?php if ($persetujuan === 'Menunggu'): ?>
-                                <span class="status-pill status-amber">Menunggu QC / Manajer</span>
+                                <span class="status-pill status-amber">Menunggu Persetujuan Manajer</span>
                             <?php elseif ($persetujuan === 'Disetujui'): ?>
                                 <span class="status-pill status-green">Disetujui</span>
                             <?php elseif ($o['status_produksi'] === 'Produksi Ulang'): ?>
