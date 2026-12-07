@@ -1,14 +1,9 @@
 <?php
-/**
- * Koneksi ke database SIA MBR menggunakan PDO.
- * Konfigurasi default sesuai XAMPP standar. Ubah jika username/password MySQL berbeda.
- */
-
-const DB_HOST = '127.0.0.1';
-const DB_PORT = '3306';
+const DB_HOST = 'gateway01.ap-southeast-1.prod.aws.tidbcloud.com';
+const DB_PORT = '4000';
 const DB_NAME = 'db_produksi';
-const DB_USER = 'root';
-const DB_PASS = '';
+const DB_USER = '2TMUjk7194p9iYi.root';
+const DB_PASS = 'wZWswYnskZRP0euA';
 
 function getPDO(): PDO
 {
@@ -20,11 +15,15 @@ function getPDO(): PDO
 
     $dsn = 'mysql:host=' . DB_HOST . ';port=' . DB_PORT . ';dbname=' . DB_NAME . ';charset=utf8mb4';
 
-    $pdo = new PDO($dsn, DB_USER, DB_PASS, [
+    $options = [
         PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
         PDO::ATTR_EMULATE_PREPARES => false,
-    ]);
+        PDO::MYSQL_ATTR_SSL_CA => '/etc/ssl/certs/ca-certificates.crt',
+        PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT => false,
+    ];
+
+    $pdo = new PDO($dsn, DB_USER, DB_PASS, $options);
 
     return $pdo;
 }
