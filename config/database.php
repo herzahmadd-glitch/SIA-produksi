@@ -3,7 +3,7 @@ const DB_HOST = 'gateway01.ap-southeast-1.prod.aws.tidbcloud.com';
 const DB_PORT = '4000';
 const DB_NAME = 'db_produksi';
 const DB_USER = '2TMUjk7194p9iYi.root';
-const DB_PASS = 'wZWswYnskZRP0euA';
+const DB_PASS = 'lhPfisiP3DqaxnBv';
 
 function getPDO(): PDO
 {
@@ -20,8 +20,8 @@ function getPDO(): PDO
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
         PDO::ATTR_EMULATE_PREPARES => true,
         PDO::ATTR_PERSISTENT => true,
-        PDO::ATTR_TIMEOUT => 5,
-        PDO::MYSQL_ATTR_SSL_CA => '/etc/ssl/certs/ca-certificates.crt',
+        PDO::ATTR_TIMEOUT => 10,
+        PDO::MYSQL_ATTR_SSL_CA => '/etc/ssl/cert.pem',
         PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT => false,
     ];
 
