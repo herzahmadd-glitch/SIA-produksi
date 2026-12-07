@@ -7,6 +7,45 @@ require_once __DIR__ . '/../config/database.php';
 if (session_status() !== PHP_SESSION_ACTIVE) {
     session_start();
 }
+
+define('APP_AUTH_SECRET', getenv('APP_KEY') ?: 'sia-mbr-secret-key-2026');
+
+function setAuthCookie(int $userId): void
+{
+    $exp = time() + (86400 * 7); // Berlaku 7 hari
+    $payload = $userId . '|' . $exp;
+    $sig = hash_hmac('sha256', $payload, APP_AUTH_SECRET);
+    setcookie('sia_auth', $payload . '|' . $sig, [
+        'expires'  => $exp,
+        'path'     => '/',
+        'secure'   => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
+}
+
+function clearAuthCookie(): void
+{
+    setcookie('sia_auth', '', [
+        'expires'  => time() - 3600,
+        'path'     => '/',
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
+}
+
+// Pulihkan sesi otomatis dari cookie jika container Vercel ter-reset
+if (empty($_SESSION['sia_user_id']) && !empty($_COOKIE['sia_auth'])) {
+    $parts = explode('|', (string) $_COOKIE['sia_auth']);
+    if (count($parts) === 3) {
+        [$uid, $exp, $sig] = $parts;
+        $expected = hash_hmac('sha256', $uid . '|' . $exp, APP_AUTH_SECRET);
+        if ((int) $exp > time() && hash_equals($expected, $sig)) {
+            $_SESSION['sia_user_id'] = (int) $uid;
+        }
+    }
+}
+
 if (empty($_SESSION['sia_csrf_token'])) {
     $_SESSION['sia_csrf_token'] = bin2hex(random_bytes(32));
 }
@@ -65,7 +104,7 @@ function flash(?string $message = null, string $type = 'success')
 }
 
 /**
- * Pengguna aktif berdasarkan sesi login.
+ * Pengguna aktif berdasarkan sesi login (di-cache di session agar tidak query DB tiap klik).
  */
 function currentUser(): ?array
 {
@@ -79,6 +118,14 @@ function currentUser(): ?array
         return $user = null;
     }
 
+    // Gunakan cache profil user di session jika sudah ada
+    if (
+        isset($_SESSION['sia_user_profile']) &&
+        (int) ($_SESSION['sia_user_profile']['id_user'] ?? 0) === $id
+    ) {
+        return $user = $_SESSION['sia_user_profile'];
+    }
+
     try {
         $pdo = getPDO();
         $stmt = $pdo->prepare('SELECT id_user, nama_lengkap, peran FROM pengguna WHERE id_user = :id AND status_aktif = 1 LIMIT 1');
@@ -87,12 +134,14 @@ function currentUser(): ?array
 
         if ($row) {
             $user = $row + ['ready' => true];
+            $_SESSION['sia_user_profile'] = $user;
             return $user;
         }
     } catch (PDOException $e) {
     }
 
-    unset($_SESSION['sia_user_id']);
+    unset($_SESSION['sia_user_id'], $_SESSION['sia_user_profile']);
+    clearAuthCookie();
     return $user = null;
 }
 

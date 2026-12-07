@@ -29,8 +29,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $dbPass = (string) ($user['password'] ?? '');
                     if ($dbPass !== '' && (password_verify($password, $dbPass) || hash_equals($dbPass, $password))) {
                         session_regenerate_id(true);
-                        $_SESSION['sia_user_id'] = (int) $user['id_user'];
+                        $uid = (int) $user['id_user'];
+                        $_SESSION['sia_user_id'] = $uid;
+                        $_SESSION['sia_user_profile'] = [
+                            'id_user'      => $uid,
+                            'nama_lengkap' => $user['nama_lengkap'],
+                            'peran'        => $user['peran'],
+                            'ready'        => true,
+                        ];
                         $_SESSION['just_logged_in'] = true;
+                        setAuthCookie($uid);
                         header('Location: index.php');
                         exit;
                     }
