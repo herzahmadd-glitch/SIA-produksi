@@ -31,8 +31,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!$pbj) {
                 throw new RuntimeException('Dokumen penerimaan barang jadi tidak ditemukan.');
             }
+            // Kunci status agar dokumen yang sama tidak dapat disetujui dua kali
+            // dan stok barang jadi tidak bertambah berulang kali.
+            if (($pbj['status_persetujuan'] ?? '') !== 'Menunggu') {
+                throw new RuntimeException('Dokumen ini sudah diproses sebelumnya. Stok tidak diubah.');
+            }
 
-            $pdo->prepare("UPDATE penerimaan_barang_jadi SET status_persetujuan = :st WHERE no_pbj = :no")
+            $pdo->prepare("UPDATE penerimaan_barang_jadi SET status_persetujuan = :st WHERE no_pbj = :no AND status_persetujuan = 'Menunggu'")
                 ->execute([':st' => $keputusan, ':no' => $noPbj]);
 
             if ($keputusan === 'Disetujui') {
