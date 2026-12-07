@@ -549,3 +549,13 @@ tbody tr:last-child td { border-bottom: 0; }
     white-space: nowrap;
   }
 }
+
+@media (max-width: 900px) {
+  .app-main {
+    margin-left: 0 !important;
+    width: 100% !important;
+  }
+  .sidebar {
+    left: 0 !important;
+  }
+}
