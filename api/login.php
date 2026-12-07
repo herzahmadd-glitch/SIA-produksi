@@ -49,6 +49,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
+$availableUsers = [];
+try {
+    $availableUsers = getPDO()->query('SELECT nama_lengkap, peran FROM pengguna WHERE status_aktif = 1 ORDER BY id_user')->fetchAll(PDO::FETCH_ASSOC);
+} catch (Throwable $e) {
+}
+
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -141,6 +147,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             opacity: 0.7;
             cursor: wait;
         }
+        .quick-users {
+            margin-top: 22px;
+            padding-top: 16px;
+            border-top: 1px solid #e2e8f0;
+        }
+        .quick-users-title {
+            font-size: 12px;
+            font-weight: 600;
+            color: #64748b;
+            margin: 0 0 10px;
+            text-align: center;
+        }
+        .quick-user-list { display: grid; gap: 6px; }
+        .quick-user-btn {
+            display: flex; justify-content: space-between; align-items: center;
+            width: 100%; padding: 9px 12px; background: #f8fafc;
+            border: 1px solid #e2e8f0; border-radius: 8px;
+            font-size: 12.5px; color: #1e293b; cursor: pointer; text-align: left;
+        }
+        .quick-user-btn:hover { background: #f0fdfa; border-color: #07575b; }
+        .quick-user-role {
+            font-size: 11px; color: #07575b; font-weight: 600;
+            background: #ccfbf1; padding: 2px 8px; border-radius: 99px;
+        }
         .alert-error {
             background: #fef2f2;
             color: #b91c1c;
@@ -179,6 +209,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         </form>
 
 
+        <?php if ($availableUsers): ?>
+            <div class="quick-users">
+                <p class="quick-users-title">Pilih role untuk masuk otomatis</p>
+                <div class="quick-user-list">
+                    <?php foreach ($availableUsers as $u): ?>
+                        <button type="button" class="quick-user-btn" onclick="fillLogin(<?= json_encode($u['nama_lengkap'], JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_TAG | JSON_HEX_AMP) ?>)">
+                            <span><strong><?= h($u['nama_lengkap']) ?></strong></span>
+                            <span class="quick-user-role"><?= h($u['peran']) ?></span>
+                        </button>
+                    <?php endforeach; ?>
+                </div>
+            </div>
+        <?php endif; ?>
+
     </div>
 
     <script>
@@ -190,6 +234,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
 
+        function fillLogin(nama) {
+            document.getElementById('nama_lengkap').value = nama;
+            document.getElementById('password').value = '123';
+            setLoadingLogin();
+            document.getElementById('loginForm').submit();
+        }
     </script>
 </body>
 </html>
