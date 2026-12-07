@@ -49,11 +49,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$availableUsers = [];
-try {
-    $availableUsers = getPDO()->query('SELECT nama_lengkap, peran FROM pengguna WHERE status_aktif = 1 ORDER BY id_user')->fetchAll(PDO::FETCH_ASSOC);
-} catch (Throwable $e) {
-}
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -156,49 +151,6 @@ try {
             margin-bottom: 16px;
             text-align: center;
         }
-        .quick-users {
-            margin-top: 22px;
-            padding-top: 16px;
-            border-top: 1px solid #e2e8f0;
-        }
-        .quick-users-title {
-            font-size: 12px;
-            font-weight: 600;
-            color: #64748b;
-            margin: 0 0 10px;
-            text-align: center;
-        }
-        .quick-user-list {
-            display: grid;
-            gap: 6px;
-        }
-        .quick-user-btn {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            width: 100%;
-            padding: 8px 12px;
-            background: #f8fafc;
-            border: 1px solid #e2e8f0;
-            border-radius: 8px;
-            font-size: 12.5px;
-            color: #1e293b;
-            cursor: pointer;
-            text-align: left;
-            transition: all 0.15s;
-        }
-        .quick-user-btn:hover {
-            background: #f0fdfa;
-            border-color: #07575b;
-        }
-        .quick-user-role {
-            font-size: 11px;
-            color: #07575b;
-            font-weight: 600;
-            background: #ccfbf1;
-            padding: 2px 8px;
-            border-radius: 99px;
-        }
     </style>
 </head>
 <body class="login-page">
@@ -226,19 +178,7 @@ try {
             <button type="submit" class="btn-login" id="btnLogin">Masuk</button>
         </form>
 
-        <?php if ($availableUsers): ?>
-            <div class="quick-users">
-                <p class="quick-users-title">Klik akun untuk masuk otomatis (Password: 123)</p>
-                <div class="quick-user-list">
-                    <?php foreach ($availableUsers as$u): ?>
-                        <button type="button" class="quick-user-btn" onclick="fillLogin('<?= h($u['nama_lengkap']) ?>', '123')">
-                            <span><strong><?= h($u['nama_lengkap']) ?></strong></span>
-                            <span class="quick-user-role"><?= h($u['peran']) ?></span>
-                        </button>
-                    <?php endforeach; ?>
-                </div>
-            </div>
-        <?php endif; ?>
+
     </div>
 
     <script>
@@ -249,12 +189,7 @@ try {
                 btn.textContent = 'Memproses...';
             }
         }
-        function fillLogin(nama, pass) {
-            document.getElementById('nama_lengkap').value = nama;
-            document.getElementById('password').value = pass;
-            setLoadingLogin();
-            document.getElementById('loginForm').submit();
-        }
+
     </script>
 </body>
 </html>
