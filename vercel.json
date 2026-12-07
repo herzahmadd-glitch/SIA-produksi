@@ -1,11 +1,24 @@
 {
+  "regions": ["sin1"],
   "functions": {
     "api/index.php": {
+      "runtime": "vercel-php@0.7.3"
+    },
+    "api/login.php": {
+      "runtime": "vercel-php@0.7.3"
+    },
+    "api/logout.php": {
       "runtime": "vercel-php@0.7.3"
     }
   },
   "routes": [
-    { "src": "/assets/(.*)", "dest": "/assets/$1" },
+    {
+      "src": "/assets/(.*)",
+      "headers": { "cache-control": "public, max-age=86400" },
+      "dest": "/assets/$1"
+    },
+    { "src": "/login.php", "dest": "/api/login.php" },
+    { "src": "/logout.php", "dest": "/api/logout.php" },
     { "src": "/(.*)", "dest": "/api/index.php" }
   ]
 }
