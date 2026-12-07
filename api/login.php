@@ -14,23 +14,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $namaLengkap = trim((string) ($_POST['nama_lengkap'] ?? ''));
         $password    = (string) ($_POST['password'] ?? '');
 
-        if ($namaLengkap === '' || $password === '') {
-            $error = 'Nama lengkap dan password wajib diisi.';
+        if ($namaLengkap === '' || $password === '') {$error = 'Nama lengkap dan password wajib diisi.';
         } else {
-            // Pencarian berdasarkan nama_lengkap (case-insensitive)
             $stmt = getPDO()->prepare('SELECT id_user, nama_lengkap, peran, password, status_aktif FROM pengguna WHERE LOWER(nama_lengkap) = LOWER(:nama) LIMIT 1');
-            $stmt->execute([':nama' => $namaLengkap]);
-            $user = $stmt->fetch(PDO::FETCH_ASSOC);
+            $stmt->execute([':nama' =>$namaLengkap]);
+            $user =$stmt->fetch(PDO::FETCH_ASSOC);
 
             if ($user) {
-                if ((int) ($user['status_aktif'] ?? 1) !== 1) {
-                    $error = 'Akun Anda tidak aktif. Hubungi administrator.';
+                if ((int) ($user['status_aktif'] ?? 1) !== 1) {$error = 'Akun Anda tidak aktif. Hubungi administrator.';
                 } else {
                     $dbPass = (string) ($user['password'] ?? '');
-                    if ($dbPass !== '' && (password_verify($password, $dbPass) || hash_equals($dbPass, $password))) {
-                        session_regenerate_id(true);
-                        $uid = (int) $user['id_user'];
-                        $_SESSION['sia_user_id'] = $uid;
+                    if ($dbPass !== '' && (password_verify($password,$dbPass) || hash_equals($dbPass,$password))) {
+                        $uid = (int)$user['id_user'];
+                        $_SESSION['sia_user_id'] =$uid;
                         $_SESSION['sia_user_profile'] = [
                             'id_user'      => $uid,
                             'nama_lengkap' => $user['nama_lengkap'],
@@ -49,11 +45,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
     } catch (Throwable $e) {
-        $error = $e->getMessage();
+        $error =$e->getMessage();
     }
 }
 
-// Ambil daftar user aktif untuk bantuan login cepat
 $availableUsers = [];
 try {
     $availableUsers = getPDO()->query('SELECT nama_lengkap, peran FROM pengguna WHERE status_aktif = 1 ORDER BY id_user')->fetchAll(PDO::FETCH_ASSOC);
@@ -67,7 +62,7 @@ try {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#07575b">
     <title>Login | SIA MBR</title>
-    <link rel="stylesheet" href="assets/css/style.css?v=8">
+    <link rel="stylesheet" href="assets/css/style.css?v=9">
     <link rel="icon" type="image/svg+xml" href="assets/img/muliaflow-logo.svg">
     <style>
         body.login-page {
@@ -77,7 +72,7 @@ try {
             align-items: center;
             justify-content: center;
             background: #f1f5f9;
-            font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
             padding: 16px;
         }
         .login-card {
@@ -147,6 +142,10 @@ try {
         .btn-login:hover {
             background: #054245;
         }
+        .btn-login:disabled {
+            opacity: 0.7;
+            cursor: wait;
+        }
         .alert-error {
             background: #fef2f2;
             color: #b91c1c;
@@ -214,7 +213,7 @@ try {
             <div class="alert-error"><?= h($error) ?></div>
         <?php endif; ?>
 
-        <form method="POST" action="login.php" id="loginForm">
+        <form method="POST" action="login.php" id="loginForm" onsubmit="setLoadingLogin()">
             <?= csrfField() ?>
             <div class="form-group">
                 <label for="nama_lengkap">Nama Lengkap</label>
@@ -224,14 +223,14 @@ try {
                 <label for="password">Password</label>
                 <input type="password" id="password" name="password" placeholder="Masukkan password" required>
             </div>
-            <button type="submit" class="btn-login">Masuk</button>
+            <button type="submit" class="btn-login" id="btnLogin">Masuk</button>
         </form>
 
         <?php if ($availableUsers): ?>
             <div class="quick-users">
                 <p class="quick-users-title">Klik akun untuk masuk otomatis (Password: 123)</p>
                 <div class="quick-user-list">
-                    <?php foreach ($availableUsers as $u): ?>
+                    <?php foreach ($availableUsers as$u): ?>
                         <button type="button" class="quick-user-btn" onclick="fillLogin('<?= h($u['nama_lengkap']) ?>', '123')">
                             <span><strong><?= h($u['nama_lengkap']) ?></strong></span>
                             <span class="quick-user-role"><?= h($u['peran']) ?></span>
@@ -239,14 +238,23 @@ try {
                     <?php endforeach; ?>
                 </div>
             </div>
-            <script>
-                function fillLogin(nama, pass) {
-                    document.getElementById('nama_lengkap').value = nama;
-                    document.getElementById('password').value = pass;
-                    document.getElementById('loginForm').submit();
-                }
-            </script>
         <?php endif; ?>
     </div>
+
+    <script>
+        function setLoadingLogin() {
+            const btn = document.getElementById('btnLogin');
+            if (btn) {
+                btn.disabled = true;
+                btn.textContent = 'Memproses...';
+            }
+        }
+        function fillLogin(nama, pass) {
+            document.getElementById('nama_lengkap').value = nama;
+            document.getElementById('password').value = pass;
+            setLoadingLogin();
+            document.getElementById('loginForm').submit();
+        }
+    </script>
 </body>
 </html>
