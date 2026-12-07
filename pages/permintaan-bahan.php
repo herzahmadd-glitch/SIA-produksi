@@ -29,11 +29,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $pdo->beginTransaction();
 
             // Ambil qty_rencana & id_bom langsung dari perintah produksi secara otomatis
-            $stmtPrd = $pdo->prepare("SELECT id_bom, qty_rencana FROM perintah_produksi WHERE no_perintah = :prd");
+            $stmtPrd = $pdo->prepare("SELECT id_bom, qty_rencana, status_produksi FROM perintah_produksi WHERE no_perintah = :prd FOR UPDATE");
             $stmtPrd->execute([':prd' => $noPerintah]);
             $prd = $stmtPrd->fetch();
             if (!$prd) {
                 throw new RuntimeException('Perintah produksi tidak ditemukan.');
+            }
+            if (!in_array($prd['status_produksi'], ['Direncanakan', 'Produksi Ulang'], true)) {
+                throw new RuntimeException('Permintaan bahan hanya dapat dibuat untuk perintah baru atau produksi ulang.');
+            }
+            $cekPending = $pdo->prepare("SELECT 1 FROM permintaan_bahan WHERE no_perintah = :prd AND status_pb = 'Diajukan' LIMIT 1");
+            $cekPending->execute([':prd' => $noPerintah]);
+            if ($cekPending->fetchColumn()) {
+                throw new RuntimeException('Masih ada permintaan bahan yang menunggu pengeluaran gudang untuk perintah ini.');
             }
 
             // Jika form mengirim pengali manual > 1 gunakan itu, jika tidak otomatis pakai qty_rencana
@@ -65,7 +73,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         } elseif ($action === 'keluarkan_gudang') {
             $noPb = trim($_POST['no_pb'] ?? '');
+            if ($noPb === '') {
+                throw new RuntimeException('Nomor permintaan bahan tidak ditemukan.');
+            }
             $pdo->beginTransaction();
+
+            $stmtPB = $pdo->prepare("SELECT no_perintah, status_pb FROM permintaan_bahan WHERE no_pb = :pb FOR UPDATE");
+            $stmtPB->execute([':pb' => $noPb]);
+            $pbHeader = $stmtPB->fetch();
+            if (!$pbHeader) {
+                throw new RuntimeException('Dokumen permintaan bahan tidak ditemukan.');
+            }
+            if ($pbHeader['status_pb'] !== 'Diajukan') {
+                throw new RuntimeException('Permintaan bahan ini sudah diproses. Stok tidak diubah kembali.');
+            }
 
             $stmtDet = $pdo->prepare("
                 SELECT d.id_bahan, d.qty_diminta, b.*
@@ -81,7 +102,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 throw new RuntimeException('Rincian permintaan bahan tidak ditemukan.');
             }
 
-            $updStok = $pdo->prepare("UPDATE bahan_baku SET stok_saat_ini = stok_saat_ini - :qty WHERE id_bahan = :bhn");
+            $updStok = $pdo->prepare("UPDATE bahan_baku SET stok_saat_ini = stok_saat_ini - :qty WHERE id_bahan = :bhn AND stok_saat_ini >= :qty");
             $insMutasi = $pdo->prepare("
                 INSERT INTO mutasi_stok (tanggal, jenis_item, id_item, jenis_mutasi, qty, no_referensi, id_user, nilai_mutasi)
                 VALUES (NOW(), 'Bahan', :bhn, 'Keluar', :qty, :ref, :uid, :nilai)
@@ -100,6 +121,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 // 1. Potong stok bahan baku
                 $updStok->execute([':qty' => $qtyKeluar, ':bhn' => $item['id_bahan']]);
+                if ($updStok->rowCount() !== 1) {
+                    throw new RuntimeException("Stok {$item['nama_bahan']} berubah atau tidak mencukupi. Transaksi dibatalkan.");
+                }
                 $sisaStok = $stokAda - $qtyKeluar;
 
                 // 2. Cek otomatis jika sisa stok menyentuh / di bawah stok minimum
@@ -107,27 +131,34 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $peringatanStok[] = "{$item['nama_bahan']} (sisa {$sisaStok}, min {$stokMin})";
                 }
 
-                // 3. Catat ke kartu stok / mutasi_stok
-                $cekMutasi = $pdo->prepare("SELECT 1 FROM mutasi_stok WHERE no_referensi = :ref AND id_item = :bhn AND jenis_mutasi = 'Keluar'");
-                $cekMutasi->execute([':ref' => $noPb, ':bhn' => $item['id_bahan']]);
-                if (!$cekMutasi->fetchColumn()) {
-                    $harga = (float) ($item['harga_satuan'] ?? $item['harga_per_satuan'] ?? $item['harga_beli'] ?? $item['harga'] ?? 0);
-                    $nilaiMutasi = round($qtyKeluar * $harga, 2);
-                    $insMutasi->execute([
-                        ':bhn'   => $item['id_bahan'],
-                        ':qty'   => $qtyKeluar,
-                        ':ref'   => $noPb,
-                        ':uid'   => $uid,
-                        ':nilai' => $nilaiMutasi
-                    ]);
-                }
+                // 3. Catat ke kartu stok / mutasi_stok. Status dokumen yang dikunci
+                // di awal transaksi mencegah pemotongan stok dan mutasi ganda.
+                $harga = (float) ($item['harga_rata_rata'] ?? 0);
+                $nilaiMutasi = round($qtyKeluar * $harga, 2);
+                $insMutasi->execute([
+                    ':bhn'   => $item['id_bahan'],
+                    ':qty'   => $qtyKeluar,
+                    ':ref'   => $noPb,
+                    ':uid'   => $uid,
+                    ':nilai' => $nilaiMutasi
+                ]);
             }
 
             $pdo->prepare("UPDATE detail_permintaan_bahan SET qty_dikeluarkan = qty_diminta WHERE no_pb = :pb")
                 ->execute([':pb' => $noPb]);
 
-            $pdo->prepare("UPDATE permintaan_bahan SET status_pb = 'Dikeluarkan', id_user_gudang = :uid WHERE no_pb = :pb")
-                ->execute([':uid' => $uid, ':pb' => $noPb]);
+            $updPb = $pdo->prepare("UPDATE permintaan_bahan SET status_pb = 'Dikeluarkan', id_user_gudang = :uid WHERE no_pb = :pb AND status_pb = 'Diajukan'");
+            $updPb->execute([':uid' => $uid, ':pb' => $noPb]);
+            if ($updPb->rowCount() !== 1) {
+                throw new RuntimeException('Status permintaan bahan berubah. Transaksi dibatalkan.');
+            }
+
+            // Pengeluaran bahan adalah pemicu produksi mulai berjalan.
+            $pdo->prepare("
+                UPDATE perintah_produksi
+                SET status_produksi = 'Berjalan'
+                WHERE no_perintah = :prd AND status_produksi IN ('Direncanakan', 'Produksi Ulang')
+            ")->execute([':prd' => $pbHeader['no_perintah']]);
 
             $pdo->commit();
 
@@ -157,7 +188,11 @@ $activeOrders = $pdo->query("
     SELECT pp.no_perintah, pp.qty_rencana, j.nama_produk
     FROM perintah_produksi pp
     JOIN barang_jadi j ON j.id_barang = pp.id_barang
-    WHERE pp.status_produksi IN ('Direncanakan', 'Berjalan', 'Produksi Ulang')
+    WHERE pp.status_produksi IN ('Direncanakan', 'Produksi Ulang')
+      AND NOT EXISTS (
+          SELECT 1 FROM permintaan_bahan pb2
+          WHERE pb2.no_perintah = pp.no_perintah AND pb2.status_pb = 'Diajukan'
+      )
     ORDER BY pp.no_perintah DESC
 ")->fetchAll();
 
