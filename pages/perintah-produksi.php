@@ -14,9 +14,9 @@ $products = $pdo->query("
 $boms = [];
 try {
     $boms = $pdo->query("
-        SELECT id_bom, id_barang, versi, status_bom
+        SELECT id_bom, id_barang, versi, status_aktif
         FROM bom
-        WHERE status_bom = 'Aktif'
+        WHERE status_aktif = 1
         ORDER BY id_bom DESC
     ")->fetchAll();
 } catch (PDOException $e) {
@@ -38,8 +38,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $idBarang   = trim($_POST['id_barang'] ?? '');
             $idBom      = trim($_POST['id_bom'] ?? '');
             $qtyRencana = (int) ($_POST['qty_rencana'] ?? 0);
-            $tglMulai   = $_POST['tanggal_mulai'] ?? date('Y-m-d');
-            $tglSelesai = $_POST['tanggal_selesai'] ?? date('Y-m-d', strtotime('+2 days'));
+            $tglMulai   = trim($_POST['tanggal_mulai'] ?? '');
+            $tglSelesai = trim($_POST['tanggal_selesai'] ?? '');
             $uid        = (int) ($user['id_user'] ?? 0);
 
             if ($idBarang === '') {
@@ -48,19 +48,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($qtyRencana <= 0) {
                 throw new RuntimeException('Qty rencana produksi harus lebih dari 0.');
             }
+            if ($uid <= 0) {
+                throw new RuntimeException('ID pengguna produksi tidak ditemukan. Silakan login ulang.');
+            }
+            $mulaiDate = DateTime::createFromFormat('Y-m-d', $tglMulai);
+            $selesaiDate = DateTime::createFromFormat('Y-m-d', $tglSelesai);
+            if (!$mulaiDate || $mulaiDate->format('Y-m-d') !== $tglMulai ||
+                !$selesaiDate || $selesaiDate->format('Y-m-d') !== $tglSelesai) {
+                throw new RuntimeException('Tanggal mulai dan selesai harus diisi dengan benar.');
+            }
             if ($tglSelesai < $tglMulai) {
                 throw new RuntimeException('Tanggal selesai rencana tidak boleh lebih awal dari tanggal mulai.');
             }
 
             // Validasi & sinkronisasi pasangan (id_bom, id_barang) untuk memenuhi constraint fk_pp_bom_barang
             if ($idBom !== '') {
-                $cekBom = $pdo->prepare("SELECT id_bom FROM bom WHERE id_bom = :bom AND id_barang = :brg LIMIT 1");
+                $cekBom = $pdo->prepare("SELECT id_bom FROM bom WHERE id_bom = :bom AND id_barang = :brg AND status_aktif = 1 LIMIT 1");
                 $cekBom->execute([':bom' => $idBom, ':brg' => $idBarang]);
                 if (!$cekBom->fetchColumn()) {
                     throw new RuntimeException('Versi BOM yang dipilih tidak sesuai dengan Produk Jadi tersebut.');
                 }
             } else {
-                $autoBom = $pdo->prepare("SELECT id_bom FROM bom WHERE id_barang = :brg AND status_bom = 'Aktif' LIMIT 1");
+                $autoBom = $pdo->prepare("SELECT id_bom FROM bom WHERE id_barang = :brg AND status_aktif = 1 LIMIT 1");
                 $autoBom->execute([':brg' => $idBarang]);
                 $idBom = (string) $autoBom->fetchColumn();
 
@@ -71,7 +80,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             $stmt = $pdo->prepare("
                 INSERT INTO perintah_produksi
-                (no_perintah, tanggal, id_barang, id_bom, qty_rencana, tanggal_mulai, tanggal_selesai, status_produksi, status_persetujuan, id_user_pembuat)
+                (no_perintah, tanggal, id_barang, id_bom, qty_rencana, tgl_mulai, tgl_selesai_rencana, status_produksi, status_persetujuan, id_user_produksi)
                 VALUES (:no, CURDATE(), :brg, :bom, :qty, :mulai, :selesai, 'Direncanakan', 'Belum Diajukan', :uid)
             ");
             $stmt->execute([
@@ -81,7 +90,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ':qty'     => $qtyRencana,
                 ':mulai'   => $tglMulai,
                 ':selesai' => $tglSelesai,
-                ':uid'     => $uid > 0 ? $uid : null,
+                ':uid'     => $uid,
             ]);
 
             flash("Perintah produksi {$autoNoPerintah} berhasil disimpan.");
@@ -109,7 +118,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 // Ambil daftar perintah produksi untuk tabel
 $orders = $pdo->query("
-    SELECT pp.*, j.nama_produk, j.satuan, b.versi
+    SELECT pp.*, pp.tgl_mulai AS tanggal_mulai, pp.tgl_selesai_rencana AS tanggal_selesai,
+           j.nama_produk, j.satuan, b.versi
     FROM perintah_produksi pp
     JOIN barang_jadi j ON j.id_barang = pp.id_barang
     LEFT JOIN bom b ON b.id_bom = pp.id_bom
