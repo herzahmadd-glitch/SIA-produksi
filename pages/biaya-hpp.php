@@ -17,6 +17,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $jumlah = (float) ($_POST['jumlah_biaya'] ?? 0);
             $ket = trim($_POST['keterangan'] ?? '');
 
+            if (!in_array($jenisBiaya, ['TKL', 'BOP'], true)) {
+                throw new RuntimeException('Biaya bahan baku (BB) dihitung otomatis dari pengeluaran gudang. Catat hanya TKL atau BOP.');
+            }
+            if ($noPerintah === '' || $jumlah <= 0) {
+                throw new RuntimeException('Pilih perintah produksi dan masukkan biaya lebih dari nol.');
+            }
+            if (!in_array($jenisBiaya, ['TKL', 'BOP'], true)) {
+                throw new RuntimeException('Jenis biaya tidak valid.');
+            }
+
             $stmt = $pdo->prepare("
                 INSERT INTO biaya_produksi (no_perintah, jenis_biaya, keterangan, jumlah_biaya, tanggal_catat, id_user_akuntansi)
                 VALUES (:prd, :jenis, :ket, :jml, CURDATE(), :uid)
@@ -61,21 +71,35 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             $stmtBiaya = $pdo->prepare("
                 SELECT
-                    COALESCE(SUM(CASE WHEN jenis_biaya = 'BB' THEN jumlah_biaya ELSE 0 END), 0) AS total_bb,
                     COALESCE(SUM(CASE WHEN jenis_biaya = 'TKL' THEN jumlah_biaya ELSE 0 END), 0) AS total_tkl,
                     COALESCE(SUM(CASE WHEN jenis_biaya = 'BOP' THEN jumlah_biaya ELSE 0 END), 0) AS total_bop,
                     COUNT(DISTINCT jenis_biaya) AS jumlah_jenis
                 FROM biaya_produksi
-                WHERE no_perintah = :prd
+                WHERE no_perintah = :prd AND jenis_biaya IN ('TKL','BOP')
             ");
             $stmtBiaya->execute([':prd' => $noPerintah]);
             $biaya = $stmtBiaya->fetch();
 
-            if ((int) ($biaya['jumlah_jenis'] ?? 0) < 3) {
-                throw new RuntimeException('Catat komponen biaya BB, TKL, dan BOP secara lengkap sebelum menghitung HPP.');
+            if ((int) ($biaya['jumlah_jenis'] ?? 0) < 2) {
+                throw new RuntimeException('Catat komponen biaya TKL dan BOP secara lengkap sebelum menghitung HPP.');
             }
 
-            $totalBb  = (float) $biaya['total_bb'];
+            // BB berasal dari nilai mutasi bahan baku yang benar-benar dikeluarkan gudang.
+            $stmtBb = $pdo->prepare("
+                SELECT COALESCE(SUM(m.nilai_mutasi), 0)
+                FROM permintaan_bahan pb
+                JOIN mutasi_stok m ON m.no_referensi = pb.no_pb
+                WHERE pb.no_perintah = :prd
+                  AND pb.status_pb = 'Dikeluarkan'
+                  AND m.jenis_item = 'Bahan'
+                  AND m.jenis_mutasi = 'Keluar'
+            ");
+            $stmtBb->execute([':prd' => $noPerintah]);
+            $totalBb = (float) $stmtBb->fetchColumn();
+            if ($totalBb <= 0) {
+                throw new RuntimeException('Biaya BB belum tersedia. Pastikan gudang sudah mengeluarkan bahan dan harga rata-rata bahan sudah terisi.');
+            }
+
             $totalTkl = (float) $biaya['total_tkl'];
             $totalBop = (float) $biaya['total_bop'];
             $totalHpp = $totalBb + $totalTkl + $totalBop;
@@ -157,7 +181,7 @@ $hppList = $pdo->query("
         <div class="panel-heading">
             <div>
                 <h2>1. Catat Biaya Produksi (PR-4)</h2>
-                <p>Pencatat biaya harus berbeda dengan pembuat perintah produksi (Segregation of Duties).</p>
+                <p>Biaya BB dihitung otomatis dari bahan yang dikeluarkan gudang. Akuntansi hanya mencatat TKL dan BOP.</p>
             </div>
         </div>
         <form method="post">
@@ -176,7 +200,6 @@ $hppList = $pdo->query("
                 <label class="form-field">
                     <span>Jenis Biaya</span>
                     <select name="jenis_biaya" class="form-control" required>
-                        <option value="BB">BB - Biaya Bahan Baku</option>
                         <option value="TKL">TKL - Tenaga Kerja Langsung</option>
                         <option value="BOP">BOP - Biaya Overhead Pabrik</option>
                     </select>
@@ -200,7 +223,7 @@ $hppList = $pdo->query("
         <div class="panel-heading">
             <div>
                 <h2>2. Hitung HPP Akhir (PR-5)</h2>
-                <p>Syarat: Biaya BB, TKL, BOP sudah lengkap & PBJ sudah disetujui.</p>
+                <p>Syarat: BB otomatis dari mutasi bahan, TKL dan BOP sudah dicatat, serta PBJ sudah disetujui.</p>
             </div>
         </div>
         <form method="post">
