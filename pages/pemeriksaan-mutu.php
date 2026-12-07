@@ -15,6 +15,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $qtyTidakLolos = (int) ($_POST['qty_tidak_lolos'] ?? 0);
         $catatan = trim($_POST['catatan'] ?? '');
 
+        if ($noPerintah === '' || !in_array($hasil, ['Sesuai', 'Tidak Sesuai'], true)) {
+            throw new RuntimeException('Perintah produksi dan hasil QC wajib dipilih dengan benar.');
+        }
+        if ($qtyLolos < 0 || $qtyTidakLolos < 0 || ($qtyLolos + $qtyTidakLolos) <= 0) {
+            throw new RuntimeException('Jumlah hasil QC harus lebih dari nol dan tidak boleh negatif.');
+        }
+
+        $pdo->beginTransaction();
+        $stmtOrder = $pdo->prepare("SELECT qty_rencana, status_produksi FROM perintah_produksi WHERE no_perintah = :prd FOR UPDATE");
+        $stmtOrder->execute([':prd' => $noPerintah]);
+        $order = $stmtOrder->fetch();
+        if (!$order || $order['status_produksi'] !== 'Berjalan') {
+            throw new RuntimeException('QC hanya dapat dicatat untuk perintah produksi yang sedang Berjalan.');
+        }
+        if (($qtyLolos + $qtyTidakLolos) > (int) $order['qty_rencana']) {
+            throw new RuntimeException('Total hasil QC tidak boleh melebihi Qty Rencana Produksi.');
+        }
+        if ($hasil === 'Sesuai' && $qtyLolos <= 0) {
+            throw new RuntimeException('Hasil Sesuai harus memiliki jumlah produk lolos lebih dari nol.');
+        }
+
         $stmt = $pdo->prepare("
             INSERT INTO pemeriksaan_mutu (no_perintah, tanggal_periksa, hasil, qty_lolos, qty_tidak_lolos, catatan, id_user_qc)
             VALUES (:prd, CURDATE(), :hasil, :lolos, :gagal, :cat, :uid)
@@ -27,6 +48,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ':cat' => $catatan ?: null,
             ':uid' => $uid
         ]);
+
+        // Trigger database mengubah status produksi menjadi Pemeriksaan Mutu
+        // untuk hasil Sesuai, atau Produksi Ulang untuk hasil Tidak Sesuai.
+        if ($hasil === 'Sesuai') {
+            $pdo->prepare("
+                UPDATE perintah_produksi
+                SET status_persetujuan = 'Menunggu'
+                WHERE no_perintah = :prd AND status_produksi = 'Pemeriksaan Mutu'
+            ")->execute([':prd' => $noPerintah]);
+        }
+
+        $pdo->commit();
         flash("Hasil pemeriksaan mutu untuk {$noPerintah} berhasil disimpan.");
     } catch (Throwable $e) {
         flash($e->getMessage(), 'error');
