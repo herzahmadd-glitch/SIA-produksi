@@ -4,7 +4,7 @@
  * Setiap menu di sidebar dimuat dari pages/<nama-menu>.php.
  * Halaman yang belum dibuat otomatis memakai pages/placeholder.php.
  */
-require_once __DIR__ . '/includes/bootstrap.php';
+require_once __DIR__ . '/../includes/bootstrap.php';
 
 // 1. Proses Logout
 if (($_GET['action'] ?? '') === 'logout' || ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['post_action'] ?? '') === 'logout')) {
@@ -30,9 +30,9 @@ try {
 } catch (PDOException $e) {
 }
 
-$pageFile = __DIR__ . '/pages/' . $page . '.php';
+$pageFile = __DIR__ . '/../pages/' . $page . '.php';
 if (!is_file($pageFile)) {
-    $pageFile = __DIR__ . '/pages/placeholder.php';
+    $pageFile = __DIR__ . '/../pages/placeholder.php';
 }
 
 ob_start();          // agar halaman boleh memanggil header('Location: ...') kapan saja
@@ -57,15 +57,15 @@ if (!empty($_SESSION['just_logged_in'])) {
     <link rel="icon" type="image/svg+xml" href="assets/img/muliaflow-logo.svg">
 </head>
 <body data-welcome-msg="<?= h($welcomeLoginMsg) ?>">
-<?php require __DIR__ . '/includes/sidebar.php'; ?>
+<?php require __DIR__ . '/../includes/sidebar.php'; ?>
 <div class="app-main">
-    <?php require __DIR__ . '/includes/header.php'; ?>
+    <?php require __DIR__ . '/../includes/header.php'; ?>
     <main class="page-content">
         <?= $pageContent ?>
     </main>
 </div>
 
-<?php require __DIR__ . '/includes/modal.php'; ?>
+<?php require __DIR__ . '/../includes/modal.php'; ?>
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {
