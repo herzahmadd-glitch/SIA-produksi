@@ -62,6 +62,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $pdo->commit();
         flash("Hasil pemeriksaan mutu untuk {$noPerintah} berhasil disimpan.");
     } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
         flash($e->getMessage(), 'error');
     }
     header('Location: index.php?page=pemeriksaan-mutu');
