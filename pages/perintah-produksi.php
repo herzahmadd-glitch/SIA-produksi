@@ -94,19 +94,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ]);
 
             flash("Perintah produksi {$autoNoPerintah} berhasil disimpan.");
-        } elseif ($action === 'ajukan_persetujuan') {
-            $noPerintah = trim($_POST['no_perintah'] ?? '');
-            if ($noPerintah === '') {
-                throw new RuntimeException('Nomor perintah produksi tidak ditemukan.');
-            }
-
-            $pdo->prepare("
-                UPDATE perintah_produksi
-                SET status_persetujuan = 'Menunggu'
-                WHERE no_perintah = :no
-            ")->execute([':no' => $noPerintah]);
-
-            flash("Perintah produksi {$noPerintah} berhasil diajukan ke Manajer Produksi.");
+        } else {
+            throw new RuntimeException('Persetujuan perintah produksi diajukan otomatis setelah hasil QC dinyatakan Sesuai.');
         }
     } catch (Throwable $e) {
         flash($e->getMessage(), 'error');
@@ -140,7 +129,7 @@ $statusClasses = [
     <div>
         <p class="eyebrow">SIA MBR / MODUL PR-2</p>
         <h1>Perintah Produksi</h1>
-        <p class="muted">Perencanaan jadwal produksi, pelaksanaan, dan pengajuan persetujuan ke Manajer Produksi.</p>
+        <p class="muted">Perencanaan jadwal produksi dan pemantauan status hingga hasil QC disetujui Manajer.</p>
     </div>
 </div>
 
@@ -212,7 +201,7 @@ $statusClasses = [
     <div class="panel-heading">
         <div>
             <h2>Daftar Perintah Produksi</h2>
-            <p>Alur status: Direncanakan → Berjalan → Pemeriksaan Mutu → Ajukan Persetujuan → Disetujui → Selesai.</p>
+            <p>Alur status: Direncanakan → Berjalan → Pemeriksaan Mutu → Menunggu Persetujuan → Disetujui → Selesai.</p>
         </div>
     </div>
 
@@ -252,15 +241,14 @@ $statusClasses = [
                         <td><span class="status-pill <?= $stClass ?>"><?= h($o['status_produksi']) ?></span></td>
                         <td><span class="status-pill <?= $apClass ?>"><?= h($persetujuan) ?></span></td>
                         <td>
-                            <?php if ($persetujuan === 'Belum Diajukan'): ?>
-                                <form method="post" class="inline-form">
-                                    <?= csrfField() ?>
-                                    <input type="hidden" name="action" value="ajukan_persetujuan">
-                                    <input type="hidden" name="no_perintah" value="<?= h($o['no_perintah']) ?>">
-                                    <button type="submit" class="table-action">Ajukan Persetujuan</button>
-                                </form>
+                            <?php if ($persetujuan === 'Menunggu'): ?>
+                                <span class="status-pill status-amber">Menunggu QC / Manajer</span>
+                            <?php elseif ($persetujuan === 'Disetujui'): ?>
+                                <span class="status-pill status-green">Disetujui</span>
+                            <?php elseif ($o['status_produksi'] === 'Produksi Ulang'): ?>
+                                <span class="muted">Perlu produksi ulang</span>
                             <?php else: ?>
-                                <span class="muted">-</span>
+                                <span class="muted">Diproses sesuai tahapan</span>
                             <?php endif; ?>
                         </td>
                     </tr>
