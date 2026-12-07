@@ -49,13 +49,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ':uid' => $uid
         ]);
 
-        // Trigger database mengubah status produksi menjadi Pemeriksaan Mutu
-        // untuk hasil Sesuai, atau Produksi Ulang untuk hasil Tidak Sesuai.
+        // Perbarui status secara eksplisit agar alur tetap berjalan pada database
+        // yang tidak menjalankan trigger. Jika trigger tersedia, nilainya tetap sama.
         if ($hasil === 'Sesuai') {
             $pdo->prepare("
                 UPDATE perintah_produksi
-                SET status_persetujuan = 'Menunggu'
-                WHERE no_perintah = :prd AND status_produksi = 'Pemeriksaan Mutu'
+                SET status_produksi = 'Pemeriksaan Mutu',
+                    status_persetujuan = 'Menunggu'
+                WHERE no_perintah = :prd
+            ")->execute([':prd' => $noPerintah]);
+        } else {
+            $pdo->prepare("
+                UPDATE perintah_produksi
+                SET status_produksi = 'Produksi Ulang'
+                WHERE no_perintah = :prd
             ")->execute([':prd' => $noPerintah]);
         }
 
